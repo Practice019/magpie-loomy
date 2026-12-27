@@ -40,10 +40,11 @@ test("provider id 是 loomy", async () => {
   assert.equal(p.auth.provider, PROVIDER)
 })
 
-test("刻意不导出 refresh / checkin（造空壳会让宿主误判可自动恢复）", async () => {
+test("刻意不导出 refresh（造空壳会让宿主误判可自动恢复）；checkin 是真实现（2026-12-27）", async () => {
   const p = await LoomyAuthPlugin({}, {})
   assert.equal(p.auth.refresh, undefined)
-  assert.equal(p.auth.checkin, undefined)
+  // 客户端 2.x 有每日签到（workspace 网关），必须是函数 —— 详见 src/hooks/checkin.mjs
+  assert.equal(typeof p.auth.checkin, "function")
 })
 
 test("四种登录方式都在（第 4 个是登录弹窗里的「从文件导入」）", async () => {

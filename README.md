@@ -208,8 +208,14 @@ magpie plugin add owner/magpie-loomy
 - **session 不会过期，也没有 refresh token** —— 所以本插件**不实现** `auth.refresh`。
   凭证失效时只能人工重登（会如实标 `X-Magpie-Sign-In: expired`）。
   造一个空的 refresh 会让 magpie 以为「能自动恢复」，从而把换号重试当成有效处置。
-- **没有签到** —— 上游的日额度由服务端按自然日**自动**重置，没有任何「领取」动作。
-  所以本插件**不实现** `auth.checkin`。
+- **每日签到已实现**（2026-12-27，客户端 2.0.2 实测推翻旧结论）。旧客户端（0.9.39）时代
+  没有签到端点；客户端 2.x 在 **workspace 网关**（`https://loomy.xunfei.cn/api/workspace`，
+  与 loomyad 模型代理**不同 host**）新增了「每日积分签到」：
+  `POST /points/daily-check-in`（body `{"businessDate":"YYYY-MM-DD"}`，北京自然日，
+  鉴权同 `token:` 轨）。实测 +2000 积分/天、进每日池（`dailyBalance`）、次日重置；
+  重复调用幂等；上游要求安全验证时如实回 `captcha`（去 Loomy 客户端里签）。
+  调度归宿主：magpie 每北京日对每个账号调一次 `auth.checkin`。实现见
+  `src/checkin.mjs` + `src/hooks/checkin.mjs`。
 - **`额度 · 每日赠送` 的上限按 5000 算**（实测观测值，服务端重置到的那个数）。上游改了这个数时，
   `src/usage.mjs` 的 `DAILY_RESET_AMOUNT` 要跟着改。
 - **`plugin-auth.json` 的格式不在 magpie 的插件契约里**。批量导入直接写它属于钻实现细节 ——

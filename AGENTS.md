@@ -102,6 +102,7 @@
 | 26 | 面板说可用号很多，实际能用的就那么几个（routed 号又有模型了） | **置空判定必须排在缓存查询之前**。`catalogOnce` 命中 `loomy-models-cache.json` 会直接返回，判定写在它后面就永远轮不到（真机：281 vs 71）。判据：`tests/models-route-blank.test.mjs` 的 T44-2（先写缓存、再断言 `{}`）；真机核对跑 `node scripts/route-blank-stats.mjs` | `src/hooks/models.mjs`、`scripts/route-blank-stats.mjs` |
 | 27 | 慢号照样被派活 / 面板「刷新速率」把号打挂 | 速率**只从 magpie 自己记的请求**取（`GET /v1/magpie/usage/requests?period=7d&rows=100&provider=loomy`，本机）。三条不许破：① `POST /api/speed/refresh` 是**唯一**取数入口，`config` / `auth.*` 钩子一个都不许调它（启动瞬间会被调几百次）；② `provider.models` 里的跳过判定**零请求**，只读 `<configDir>/loomy-speed-cache.json`；③ 判定看**最近一次**不看平均（20×130 + 1×25 的突发限速，平均值仍≈125 判不出来）。口径与推导在 `src/speed.mjs` 顶部，判据在 `tests/speed*.test.mjs` | `src/speed.mjs`、`src/speed-cache.mjs`、`src/hooks/models.mjs`、`server.mjs` |
 | 28 | 某个模型下的号成批被判「慢」，但这些号实际并不慢 | magpie 的 `usage/requests` 里有 `flow_ms=1` 的异常行（实测 7d 全量 1473 行：101 个账号里 **78 个**含这种行，`out=129/flow_ms=1` → **129000 tok/s**）。它只会让速率**虚高**。B 取中位数挡得住少数离群，但某模型里这种行**过半**时 B 本身会被抬高（实测 `DeepSeek-V4.1-Flash` 34 号、16 个 A>2000、median=48000）⇒ 阈值跟着虚高 ⇒ 正常号被判 slow。**修法两道**：① 行级过滤 `MIN_FLOW_MS=20` + `MAX_ROW_SPEED=1000` 已加上，这是**第一道**（`usableRow`：异常行既不进 `sum/sum`，也不许当 `lastSpeed`）；② `B_MAX=1000` 是**第二道**，兜外来的越界 b（真实解码峰值 300–500 tok/s；越过就判该模型「无参考」⇒ 该模型不进 `b`、全员 unknown、一个号都不摘）。效果：flash 的 B 从 262.9 回到 124.7、V4.1 从 48000 回到 56.2。**这是 magpie 侧的计时粒度问题**（不是「短请求」），所以只能在行级把它判成「物理上不成立」—— 不要靠调 `SLOW_RATIO` / `STALE_DAYS` 去绕 | `src/speed.mjs` 的 `MIN_FLOW_MS` / `MAX_ROW_SPEED` / `usableRow` / `B_MAX` / `buildSpeedTable` |
+| 29 | 签到/积分摘要打到 loomyad 拿 404，或回执形状对不上 | 客户端 2.x 起两个网关**并存**：`/points/records`、`/onboarding/tasks`、`/invitation-codes` 仍在 loomyad `/api/v1`（回执 `{code,desc,data}`）；`/auth/points-summary`、`/points/daily-check-in` **只在 workspace 网关**（`https://loomy.xunfei.cn/api/workspace`，回执 `{success,data}`，鉴权同样认 `token:`）。基址常量带 `/api/workspace` 前缀，少拼一次就是 404 | `src/checkin.mjs`、`src/constants.mjs`（`DEFAULT_WORKSPACE_BASE_URL`） |
 
 ---
 
@@ -112,7 +113,7 @@
 | HTTP 客户端（重试、连接池、读流、背压） | 宿主的 `fetch` 就是客户端，`loader` 只要返回 `baseURL` + `headers` |
 | 故障转移 / 换号 / 熔断 / 冷却 | magpie 网关负责（限流、5xx 自动换账号或模型） |
 | 协议转换（OpenAI ↔ Anthropic ↔ Gemini） | 宿主按模型的 `npm` 自动做 |
-| 签到调度 | `auth.checkin` 由宿主按北京日每账号一次调度（**本上游没有签到，所以不实现**） |
+| 签到调度 | `auth.checkin` 由宿主按北京日每账号一次调度（**已实现**：客户端 2.x 在 workspace 网关新增每日签到，见 `src/hooks/checkin.mjs` 与 README「每日签到已实现」） |
 | token 续期调度 | `auth.refresh` 由宿主串行化调用（**本上游没有 refresh，所以不实现**） |
 | 工具（生图 / 联网搜索） | 宿主自己的 MCP；本插件的 `loader.fetch` 已能接住 `/images/generations` |
 | 账号列表 UI | 宿主画（本插件只提供面板里的任务/邀请码/导入） |
