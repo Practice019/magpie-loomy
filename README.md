@@ -219,7 +219,9 @@ magpie plugin add owner/magpie-loomy
   重复调用幂等；上游要求安全验证时如实回 `captcha`（去 Loomy 客户端里签）。
   调度归宿主：magpie 每北京日对每个账号调一次 `auth.checkin`。实现见
   `src/checkin.mjs` + `src/hooks/checkin.mjs`。
-- **`额度 · 每日赠送` 的上限按 5000 算**（实测观测值，服务端重置到的那个数）。上游改了这个数时，
+- **`额度 · 每日赠送` 的上限按 2000 算**（2026-12-28 实测：每日池 = 每日签到 +2000 进
+  `dailyBalance`，当日消耗先扣它；Loomy 客户端「今日可用积分」也是这个数，2000 − 1908 消耗
+  = 92 对得上账本）。2026-09 观测到的「每日重置满额 5000」已过时。上游改了这个数时，
   `src/usage.mjs` 的 `DAILY_RESET_AMOUNT` 要跟着改。
 - **`plugin-auth.json` 的格式不在 magpie 的插件契约里**。批量导入直接写它属于钻实现细节 ——
   所以：写前一定备份、只增不删、写完提示用户重载插件。
