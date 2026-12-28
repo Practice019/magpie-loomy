@@ -140,9 +140,37 @@ export const RESP_HEADER_TIMEOUT_MS = 120_000
  */
 export const POINTS_PREFIX = "/api/v1"
 
+// ── Loomy 2.x workspace 网关（每日签到）─────────────────────────────────
+//
+// # 为什么凭空多出一个 host（2026-12-27 实测）
+//
+// 客户端 0.9.39 时代没有签到，插件因此没实现 `auth.checkin`。客户端 2.0.2
+// 把「每日积分签到」搬到了 **workspace 网关** —— 与模型代理（loomyad）、
+// 旧积分网关（loomyad /api/v1/points*）**完全不同**的 host：
+//
+//	模型代理            https://loomyad.xunfei.cn/api/v1       （回执 {code,desc,data}）
+//	workspace 网关      https://loomy.xunfei.cn/api/workspace  （回执 {success,data}）
+//
+// 来源：客户端安装包 `loomy-release.json` 的 `workspaceBaseUrl`，真机实测同源。
+
+/**
+ * Loomy 2.x workspace 网关。
+ *
+ * ⚠ **已经带 `/api/workspace`**（与 DEFAULT_BASE_URL 带 /api/v1 同一约定）：
+ * 上游的路径是 `https://loomy.xunfei.cn/api/workspace/points/daily-check-in`
+ * 与 `.../api/workspace/auth/points-summary`。只拼 host 会得到
+ * `https://loomy.xunfei.cn/points/daily-check-in`（404）。
+ */
+export const DEFAULT_WORKSPACE_BASE_URL = "https://loomy.xunfei.cn/api/workspace"
+
+/** 签到状态查询（相对 workspace 基址）。鉴权头：`token`。 */
+export const POINTS_SUMMARY = "/auth/points-summary"
+
+/** 每日签到领取（相对 workspace 基址）。 */
+export const DAILY_CHECK_IN = "/points/daily-check-in"
+
 /** 讯飞账号网关（短信登录）。与模型代理**完全不同**的 host 与鉴权方式。 */
 export const DEFAULT_ACCOUNT_BASE_URL = "https://account.xfinfr.com"
-
 /** 账号网关的 appId（客户端 .env.prod 里的值）。 */
 export const DEFAULT_ACCOUNT_APP_ID = "GM3LOOMY"
 

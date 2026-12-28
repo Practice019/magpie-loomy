@@ -201,6 +201,9 @@ magpie plugin add owner/magpie-loomy
   额度要更新，只能点面板的「刷新额度」（`POST /api/usage/refresh`，可只刷勾选的号，
   并发 / 间隔取设置）。**打开面板与 magpie 启动都不会自动查额度** —— 曾经这里每个账号
   打一次 `/points/records`，301 个号全挤在启动瞬间，上游风控直接成批掉号。
+  缓存按 uid 落盘；旧版 `magpie-loomy-auth` 写的 `plugin-auth.json` 只有 `access`
+  （没有 `uid` / `metadata`），此时面板与钩子都按 `deriveUID(access)`（同一公式）对键
+  （2026-12-28 修：钩子缺这一段 ⇒ 刷新写得进、卡片永远「额度未读」）。
 - **所有真实上游调用都过一个进程级令牌桶**（`src/rate-gate.mjs`）：容量**跟着设置走**
   （默认 ≥20，用户把并发调高容量也跟着涨），它不是并发上限，只负责把意外爆发摊平。
   `/api/hello` 的 `gate: { waiting, capacity }` 可观测。
@@ -208,9 +211,17 @@ magpie plugin add owner/magpie-loomy
 - **session 不会过期，也没有 refresh token** —— 所以本插件**不实现** `auth.refresh`。
   凭证失效时只能人工重登（会如实标 `X-Magpie-Sign-In: expired`）。
   造一个空的 refresh 会让 magpie 以为「能自动恢复」，从而把换号重试当成有效处置。
-- **没有签到** —— 上游的日额度由服务端按自然日**自动**重置，没有任何「领取」动作。
-  所以本插件**不实现** `auth.checkin`。
-- **`额度 · 每日赠送` 的上限按 5000 算**（实测观测值，服务端重置到的那个数）。上游改了这个数时，
+- **每日签到已实现**（2026-12-27，客户端 2.0.2 实测推翻旧结论）。旧客户端（0.9.39）时代
+  没有签到端点；客户端 2.x 在 **workspace 网关**（`https://loomy.xunfei.cn/api/workspace`，
+  与 loomyad 模型代理**不同 host**）新增了「每日积分签到」：
+  `POST /points/daily-check-in`（body `{"businessDate":"YYYY-MM-DD"}`，北京自然日，
+  鉴权同 `token:` 轨）。实测 +2000 积分/天、进每日池（`dailyBalance`）、次日重置；
+  重复调用幂等；上游要求安全验证时如实回 `captcha`（去 Loomy 客户端里签）。
+  调度归宿主：magpie 每北京日对每个账号调一次 `auth.checkin`。实现见
+  `src/checkin.mjs` + `src/hooks/checkin.mjs`。
+- **`额度 · 每日赠送` 的上限按 2000 算**（2026-12-28 实测：每日池 = 每日签到 +2000 进
+  `dailyBalance`，当日消耗先扣它；Loomy 客户端「今日可用积分」也是这个数，2000 − 1908 消耗
+  = 92 对得上账本）。2026-09 观测到的「每日重置满额 5000」已过时。上游改了这个数时，
   `src/usage.mjs` 的 `DAILY_RESET_AMOUNT` 要跟着改。
 - **`plugin-auth.json` 的格式不在 magpie 的插件契约里**。批量导入直接写它属于钻实现细节 ——
   所以：写前一定备份、只增不删、写完提示用户重载插件。

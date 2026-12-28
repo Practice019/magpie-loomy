@@ -5,10 +5,13 @@
 //	1. **`auth.refresh` 不存在**（不是空壳）：本上游没有 refresh token，session
 //	   也不会过期（见 `src/credential.mjs`）。造一个空 refresh 会让 magpie 以为
 //	   「能自动恢复」，从而把换号重试当成有效处置。
-//	2. **`auth.usage` 零上游**：它只读 `<configDir>/loomy-usage-cache.json`。
+//	2. **`auth.checkin` 是真实现**（2026-12-27）：客户端 2.x 在 workspace 网关
+//	   新增了每日签到（实测 +2000 积分/天）。它每天真的能领到积分；领不了时
+//	   如实回 captcha / 抛错 —— 不是空壳。契约在 `src/hooks/checkin.mjs`。
+//	3. **`auth.usage` 零上游**：它只读 `<configDir>/loomy-usage-cache.json`。
 //	   T-54 之前这里是「每个账号打一次 `/points/records`」—— 301 个号全挤在启动
 //	   瞬间，上游风控直接成批掉号（用户原话：「一定不可以这样」）。
-//	3. **`auth.models` 的缓存不再按账号打上游**：301 个号并发只 1 次请求
+//	4. **`auth.models` 的缓存不再按账号打上游**：301 个号并发只 1 次请求
 //	   （`tests/models-cache.test.mjs` 有完整版，这里用入口钩子再钉一遍）。
 
 import { test } from "node:test"
@@ -28,11 +31,12 @@ function tempDir(t) {
   return dir
 }
 
-test("`auth.refresh` / `auth.checkin` 不存在（typeof === \"undefined\"）", async () => {
+test("`auth.refresh` 不存在（typeof === \"undefined\"）；`auth.checkin` 是真函数", async () => {
   const p = await LoomyAuthPlugin({}, {})
   assert.equal(typeof p.auth.refresh, "undefined", "不提供 refresh —— 宿主据此知道「本上游只能人工重登」")
-  assert.equal(typeof p.auth.checkin, "undefined", "不提供 checkin —— 上游日额度服务端自动重置")
   assert.ok(!("refresh" in p.auth), "连键都不该有（空壳会自动恢复误判）")
+  // 2026-12-27：客户端 2.x 有每日签到（workspace 网关），必须实现且非空壳
+  assert.equal(typeof p.auth.checkin, "function", "checkin 必须是函数（宿主按北京日调度它）")
 })
 
 test("`auth.usage` **零上游**：连调 301 次一个请求都不发（T-54 核心回归）", async (t) => {

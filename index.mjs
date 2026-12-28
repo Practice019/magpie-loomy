@@ -31,12 +31,18 @@
 //
 //	auth.refresh   本上游没有 refresh token（session 不过期，见 src/credential.mjs）。
 //	               T-38：钩子**整段不存在** —— 不是空壳，导出表里根本没有这个键。
-//	auth.checkin   本上游没有签到端点（日额度由服务端按自然日自动重置）
 //	tool           工具由 magpie 自己的 MCP 提供，与本上游无关
 //	*.middleware   请求改写由 loader 承担，不需要额外中间件
 //
-// 造一个空的 refresh / checkin 是有害的：它会告诉 magpie「这个上游能自动恢复」，
-// 从而把「换号重试」当成有效处置 —— 而现实是只能人工重登。
+//	auth.checkin   **已实现**（2026-12-27，src/hooks/checkin.mjs）。旧结论「本上游
+//	               没有签到端点」只对客户端 0.9.39 成立；客户端 2.x 在 workspace
+//	               网关（loomy.xunfei.cn）新增了「每日积分签到」，实测 +2000 积分/
+//	               天，进每日池。签到调度仍归宿主（每北京日每账号一次），插件只
+//	               提供这一把「按一下」的钥匙。
+//
+// 造一个空的 refresh 是有害的：它会告诉 magpie「这个上游能自动恢复」，
+// 从而把「换号重试」当成有效处置 —— 而现实是只能人工重登。checkin 不同：
+// 它每天真的能领到积分，领不了时如实回 captcha / 抛错，不是空壳。
 
 import { PROVIDER, DEFAULT_BASE_URL, DEFAULT_BODY_MODE } from "./src/constants.mjs"
 import { makeConfigHook } from "./src/hooks/config.mjs"
@@ -44,6 +50,7 @@ import { makeMethods } from "./src/hooks/methods.mjs"
 import { makeLoaderHook } from "./src/hooks/loader.mjs"
 import { makeUsageHook } from "./src/hooks/usage.mjs"
 import { makeModelsHook } from "./src/hooks/models.mjs"
+import { makeCheckinHook } from "./src/hooks/checkin.mjs"
 import { makeImportHook } from "./src/importer.mjs"
 import { readSpeedSkipSetting } from "./src/speed-cache.mjs"
 
@@ -236,6 +243,10 @@ export const LoomyAuthPlugin = async (input = {}, options = {}) => {
     // 界面开关（真源与破损方式见 `AUTH_OPTIONS` 的注释）。
     // **必须**挂在 `auth` 上：`optionsOf(a.auth)`，挂顶层等于没写。
     options: AUTH_OPTIONS.map((o) => ({ ...o })),
+    // 每日签到（magpie 宿主每北京日每账号调度一次；详见 src/hooks/checkin.mjs）。
+    // ⚠ 端点在 workspace 网关（loomy.xunfei.cn），不在模型代理 loomyad 上。
+    // `now` 仅测试注入（让「今天」固定，不受运行日期影响）。
+    checkin: makeCheckinHook({ workspaceBaseUrl: options?.workspaceBaseUrl, now: options?.now, log }),
     // 从文件批量导入（magpie 自己的钩子，OpenCode 会忽略）。
     // 装上它，供应商编辑页就会出现「从文件导入账号…」按钮。
     ...makeImportHook({
@@ -345,5 +356,6 @@ export const _internal = {
   makeLoaderHook,
   makeUsageHook,
   makeModelsHook,
+  makeCheckinHook,
   resolvePort,
 }

@@ -23,7 +23,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { makeUsageHook } from "../src/hooks/usage.mjs"
-import { usageFromPoints } from "../src/usage.mjs"
+import { usageFromPoints, DAILY_RESET_AMOUNT } from "../src/usage.mjs"
 import { USAGE_CACHE_FILE, AGE_NOTE, UNREAD_NOTE } from "../src/quota-cache.mjs"
 
 const SESSION = "s".repeat(32)
@@ -217,7 +217,7 @@ test("顶层无 error，缓存里的额度窗口一个不少且不被改写", as
     const daily = u.windows.find((w) => String(w.name).startsWith("额度 · 每日赠送"))
     assert.equal(typeof daily.used, "number")
     assert.equal(daily.aside, undefined, "原窗口不许被改成 aside")
-    assert.equal(daily.used, 71.32, "缓存里的真实值原样返回")
+    assert.equal(daily.used, ((DAILY_RESET_AMOUNT - FULL_POINTS.daily) / DAILY_RESET_AMOUNT) * 100, "缓存里的真实值原样返回")
   })
 })
 
