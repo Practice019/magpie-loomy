@@ -22,6 +22,7 @@ import { chatHeaders, sessionAffinity } from "../auth-headers.mjs"
 import { buildClientBody } from "../client-body.mjs"
 import { CLIENT_BODY_TEMPLATE } from "../client-body-template.mjs"
 import { DEFAULT_LOOMY_VERSION, CLIENT_USER_AGENT, CLIENT_ACCEPT_ENCODING, DEFAULT_BASE_URL, DEFAULT_BODY_MODE } from "../constants.mjs"
+import { deriveUID } from "../credential.mjs"
 // 额度推算（T-57）：只用「已经存在的响应里的 points_consumed」，这里绝不发请求。
 import { readUsageCache, pointsFromUsage, USAGE_CACHE_FILE } from "../quota-cache.mjs"
 import { writeKeyedCacheFile } from "../cache-write.mjs"
@@ -215,7 +216,12 @@ export function resetCooldowns() {
  *	① `auth.uid` / `auth.metadata.uid` —— **身份**。状态文件就是用它写的：
  *	   面板 `/api/route-check` 与登录后自动探测都走 `meta.uid ?? v.uid ??
  *	   deriveUID(session)`（见 `server.mjs`），落盘的是 uid。
- *	② `auth.accountId` —— **显示名**（这里是打码手机号 `150****3411`）。
+ *	② `deriveUID(auth.access ?? auth.key)` —— 面板 uid 公式的**最后一段**。
+ *	   旧版插件（magpie-loomy-auth）写的 `plugin-auth.json` 里只有 `access`
+ *	   （没有 `uid` / `metadata`），面板读同一份记录时走的就是这个派生值，
+ *	   所以 `loomy-usage-cache.json` 的键是它。少了这一段 ⇒ 刷新额度写得进、
+ *	   `auth.usage` 读不到，卡片永远「额度未读」（2026-12-28 真机）。
+ *	③ `auth.accountId` —— **显示名**（这里是打码手机号 `150****3411`）。
  *	   可重名、可改、重登会变，所以只作兜底。
  *
  * 曾经的写法是「accountId 优先」，结果：文件里存 uid、钩子查 accountId ⇒
@@ -227,9 +233,11 @@ export function resetCooldowns() {
  * @returns {string[]}
  */
 export function accountKeys(auth) {
+  const session = String(auth?.access ?? auth?.key ?? "").trim()
+  const derived = session ? deriveUID(session) : ""
   /** @type {string[]} */
   const out = []
-  for (const raw of [auth?.uid, auth?.metadata?.uid, auth?.accountId, auth?.metadata?.userId]) {
+  for (const raw of [auth?.uid, auth?.metadata?.uid, derived, auth?.accountId, auth?.metadata?.userId]) {
     if (raw === null || raw === undefined) continue
     const v = String(raw).trim()
     // 空串要跳过：`??` 只认 null/undefined，一个 "" 会把后面的真身份挡住

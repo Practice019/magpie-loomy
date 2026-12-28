@@ -27,6 +27,7 @@ import { join } from "node:path"
 import { makeUsageHook } from "../src/hooks/usage.mjs"
 import { usageFromPoints } from "../src/usage.mjs"
 import { USAGE_CACHE_FILE, AGE_NOTE, UNREAD_NOTE, readUsageCache, ageText } from "../src/quota-cache.mjs"
+import { deriveUID } from "../src/credential.mjs"
 
 const SESSION = "s".repeat(32)
 
@@ -165,6 +166,27 @@ test("缓存按 uid 落盘，凭证里 accountId 也能命中（身份不匹配�
   // accountId 命中缓存键时也要能读出来（`accountKeys()` 会给多个候选）
   const hit = await usage({ type: "oauth", access: SESSION, accountId: "260911173523492332" })
   assert.notEqual(hit.windows[0].name, UNREAD_NOTE, "accountId 作为候选键必须能命中")
+})
+
+test("旧记录只有 access 没有 uid/metadata：按 deriveUID(access) 命中面板落盘的缓存（2026-12-28 真机「额度未读」）", async (t) => {
+  // magpie-loomy-auth 写的 plugin-auth.json 形态：access + accountId + userId，没有 uid / metadata
+  const legacy = {
+    type: "oauth",
+    refresh: "",
+    expires: 0,
+    access: SESSION,
+    accountId: "133****2271",
+    userId: "261226203929211352",
+    source: "sms",
+    onboardingSettled: true,
+  }
+  const entry = cacheEntry(deriveUID(SESSION))
+  const dir = cfgDir(t, entry)
+  const usage = usageOf({ dir })
+
+  const hit = await usage(legacy)
+  assert.notEqual(hit.windows[0].name, UNREAD_NOTE, "面板按 deriveUID(access) 落盘，钩子必须能按它读出来")
+  assert.deepEqual(hit.windows.slice(0, entry.value.windows.length), entry.value.windows)
 })
 
 test("readUsageCache：缺文件 / 损坏 / 形状不对 → 空表（绝不抛，退化成「未读」）", (t) => {

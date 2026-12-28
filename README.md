@@ -201,6 +201,9 @@ magpie plugin add owner/magpie-loomy
   额度要更新，只能点面板的「刷新额度」（`POST /api/usage/refresh`，可只刷勾选的号，
   并发 / 间隔取设置）。**打开面板与 magpie 启动都不会自动查额度** —— 曾经这里每个账号
   打一次 `/points/records`，301 个号全挤在启动瞬间，上游风控直接成批掉号。
+  缓存按 uid 落盘；旧版 `magpie-loomy-auth` 写的 `plugin-auth.json` 只有 `access`
+  （没有 `uid` / `metadata`），此时面板与钩子都按 `deriveUID(access)`（同一公式）对键
+  （2026-12-28 修：钩子缺这一段 ⇒ 刷新写得进、卡片永远「额度未读」）。
 - **所有真实上游调用都过一个进程级令牌桶**（`src/rate-gate.mjs`）：容量**跟着设置走**
   （默认 ≥20，用户把并发调高容量也跟着涨），它不是并发上限，只负责把意外爆发摊平。
   `/api/hello` 的 `gate: { waiting, capacity }` 可观测。
