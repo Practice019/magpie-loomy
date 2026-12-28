@@ -220,7 +220,8 @@ test("入口装配：LoomyAuthPlugin 的 auth.checkin 可直接调用并领到�
   })
 
   const { LoomyAuthPlugin } = await import("../index.mjs")
-  const p = await LoomyAuthPlugin({ directory: dir }, {})
+  // now 固定成夹具的 2026-12-27,否则「今天」跟着真实日期走,过了 12-27 就报日期不匹配
+  const p = await LoomyAuthPlugin({ directory: dir }, { now: () => NOW })
   const r = await p.auth.checkin(async () => ({ access: SESSION }), { id: "loomy" })
   assert.equal(r.outcome, "claimed")
   assert.equal(r.credit, 2000)

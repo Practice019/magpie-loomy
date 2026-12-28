@@ -245,7 +245,8 @@ export const LoomyAuthPlugin = async (input = {}, options = {}) => {
     options: AUTH_OPTIONS.map((o) => ({ ...o })),
     // 每日签到（magpie 宿主每北京日每账号调度一次；详见 src/hooks/checkin.mjs）。
     // ⚠ 端点在 workspace 网关（loomy.xunfei.cn），不在模型代理 loomyad 上。
-    checkin: makeCheckinHook({ workspaceBaseUrl: options?.workspaceBaseUrl, log }),
+    // `now` 仅测试注入（让「今天」固定，不受运行日期影响）。
+    checkin: makeCheckinHook({ workspaceBaseUrl: options?.workspaceBaseUrl, now: options?.now, log }),
     // 从文件批量导入（magpie 自己的钩子，OpenCode 会忽略）。
     // 装上它，供应商编辑页就会出现「从文件导入账号…」按钮。
     ...makeImportHook({
